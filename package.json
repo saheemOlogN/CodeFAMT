@@ -1,0 +1,24 @@
+{
+  "name": "server",
+  "version": "1.0.0",
+  "description": "",
+  "homepage": "https://github.com/saheemOlogN/CodeFAMT#readme",
+  "bugs": {
+    "url": "https://github.com/saheemOlogN/CodeFAMT/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/saheemOlogN/CodeFAMT.git"
+  },
+  "license": "ISC",
+  "author": "Saheem",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "cookie-parse": "^0.4.0",
+    "cookie-parser": "^1.4.7"
+  }
+}
