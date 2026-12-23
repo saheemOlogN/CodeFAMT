@@ -31,6 +31,10 @@ const testCaseSchema = new mongoose.Schema(
     }
 )
 
+testCaseSchema.path("expectedOutput").checkRequired = function (value) {
+    return typeof value === "string"
+}
+
 testCaseSchema.index(
     { problemId: 1, order: 1 },
     { unique: true }

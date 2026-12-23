@@ -19,6 +19,12 @@ const submissionSchema = new mongoose.Schema(
             ref: "Contest",
             required: function () {
                 return this.mode === "contest"
+            },
+            validate: {
+                validator: function (value) {
+                    return this.mode !== "practice" || value == null
+                },
+                message: "Practice submissions cannot have a contest ID"
             }
         },
 
@@ -83,7 +89,13 @@ const submissionSchema = new mongoose.Schema(
 
         passedTestCases: {
             type: Number,
-            min: 0
+            min: 0,
+            validate: {
+                validator: function (value) {
+                    return value == null || value <= (this.totalTestCases ?? 0)
+                },
+                message: "Passed test cases cannot exceed total test cases"
+            }
         },
 
         errorMessage: {

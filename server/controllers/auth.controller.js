@@ -1,6 +1,7 @@
 const User = require("../models/user.model")
 const setTokenCookie = require("../utils/setTokenCookie")
 const verifyGoogleToken = require("../utils/verifyGoogleToken")
+const formatUserProfile = require("../utils/formatUserProfile")
 
 const googleLogin = async (req, res) => {
     try {
@@ -29,13 +30,20 @@ const googleLogin = async (req, res) => {
             })
         }
 
+        if (!user.isVerified) {
+            return res.status(403).json({
+                success: false,
+                message: "Account is not verified"
+            })
+        }
+
         setTokenCookie(res, user._id)
 
         return res.status(200).json({
             success: true,
             isNewUser: false,
             message: "Login successful",
-            user
+            user: formatUserProfile(user)
         })
 
     } catch (error) {
@@ -94,7 +102,7 @@ const completeProfile = async (req, res) => {
         return res.status(201).json({
             success: true,
             message: "Profile completed successfully",
-            user
+            user: formatUserProfile(user)
         })
 
     } catch (error) {
@@ -133,11 +141,9 @@ const logout = async(req,res)=>{
 }
 
 const getCurrentUser = (req, res) => {
-    const user = req.user
-
     return res.status(200).json({
         success: true,
-        user
+        user: formatUserProfile(req.user)
     })
 }
 

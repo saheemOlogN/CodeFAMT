@@ -106,4 +106,14 @@ const contestSchema = new mongoose.Schema(
     }
 )
 
+contestSchema.path("problems").validate(function (problems) {
+    if (!problems) return true
+
+    const problemIds = problems
+        .filter(problem => problem?.problemId)
+        .map(problem => problem.problemId._id.toString())
+
+    return new Set(problemIds).size === problemIds.length
+}, "A problem can only appear once in a contest")
+
 module.exports = mongoose.model("Contest", contestSchema)
