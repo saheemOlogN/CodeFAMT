@@ -1,13 +1,14 @@
-const mongoogse=require("mongoose")
-const dotenv=require("dotenv")
+const mongoose = require("mongoose")
 
-const connectDb = async()=>{
-    try{
-        const res = await mongoogse.connect(process.env.MONGO_URI)
+const connectDb = async () => {
+    try {
+        const connection = await mongoose.connect(process.env.MONGO_URI)
 
-        if(!res) console.log("database failed to connect")
-
-    } catch(e){
-        console.log(e)
+        console.log(`MongoDB connected to ${connection.connection.host}`)
+    } catch (error) {
+        console.error("MongoDB connection failed", error.message)
+        process.exit(1)
     }
 }
+
+module.exports = connectDb

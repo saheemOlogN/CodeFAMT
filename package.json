@@ -19,6 +19,8 @@
   },
   "dependencies": {
     "cookie-parse": "^0.4.0",
-    "cookie-parser": "^1.4.7"
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "google-auth-library": "^11.4.1"
   }
 }
