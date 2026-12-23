@@ -1,52 +1,21 @@
-const { OAuth2Client } = require("google-auth-library")
 const User = require("../models/user.model")
 const setTokenCookie = require("../utils/setTokenCookie")
-
-const client = new OAuth2Client()
+const verifyGoogleToken = require("../utils/verifyGoogleToken")
 
 const googleLogin = async (req, res) => {
     try {
         const { credential } = req.body || {}
 
-        if (!credential || typeof credential !== "string") {
-            return res.status(400).json({
+        const { payload, error } = await verifyGoogleToken(credential)
+
+        if (error) {
+            return res.status(error.status).json({
                 success: false,
-                message: "Google credential is required"
+                message: error.message
             })
         }
 
-        if (!process.env.GOOGLE_CLIENT_ID) {
-            throw new Error("Google Client ID is missing")
-        }
-
-        let ticket
-
-        try {
-            ticket = await client.verifyIdToken({
-                idToken: credential,
-                audience: process.env.GOOGLE_CLIENT_ID
-            })
-        } catch {
-            return res.status(401).json({
-                success: false,
-                message: "Google token verification failed"
-            })
-        }
-
-        const payload = ticket.getPayload()
-
-        const { sub, email, name, hd, email_verified } = payload
-
-        if (
-            hd !== "famt.ac.in" ||
-            !email_verified ||
-            !email?.endsWith("@famt.ac.in")
-        ) {
-            return res.status(403).json({
-                success: false,
-                message: "Only verified FAMT accounts are allowed"
-            })
-        }
+        const { sub, email, name } = payload
 
         const user = await User.findOne({ googleId: sub })
 
@@ -79,6 +48,98 @@ const googleLogin = async (req, res) => {
     }
 }
 
+const completeProfile = async (req, res) => {
+    try {
+        const { credential, department, year } = req.body || {}
+
+        if (!credential || !department || !year) {
+            return res.status(400).json({
+                success: false,
+                message: "All fields are required"
+            })
+        }
+
+        const { payload, error } = await verifyGoogleToken(credential)
+
+        if (error) {
+            return res.status(error.status).json({
+                success: false,
+                message: error.message
+            })
+        }
+
+        const { sub, email, name } = payload
+
+        const existingUser = await User.findOne({ googleId: sub })
+
+        if (existingUser) {
+            return res.status(409).json({
+                success: false,
+                message: "User already exists"
+            })
+        }
+
+        const user = await User.create({
+            googleId: sub,
+            name,
+            email,
+            department,
+            year,
+            role: "student",
+            isVerified: true
+        })
+
+        setTokenCookie(res, user._id)
+
+        return res.status(201).json({
+            success: true,
+            message: "Profile completed successfully",
+            user
+        })
+
+    } catch (error) {
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid profile details"
+            })
+        }
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "User already exists"
+            })
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const logout = async(req,res)=>{
+    res.clearCookie("token", {
+        httpOnly: true,
+        secure: true,
+        sameSite: "lax"
+    })
+
+    return res.status(200).json({
+        success: true,
+        message: "Logged out successfully"
+    })
+}
+
+const getCurrentUser = (req, res) => {
+    const user = req.user
+
+    return res.status(200).json({
+        success: true,
+        user
+    })
+}
 
 
-module.exports = { googleLogin }
+module.exports = { googleLogin, completeProfile , logout, getCurrentUser}
