@@ -23,8 +23,13 @@ app.use(cookieParser())
 
 const authRoutes = require("./routes/auth.routes")
 const contestRoutes = require("./routes/contest.routes")
+const problemRoutes = require("./routes/problem.routes")
+const testCaseRoutes = require("./routes/testcase.routes")
+
 app.use("/api/auth", authRoutes)
 app.use("/api/contest", contestRoutes)
+app.use("/api/problems", problemRoutes)
+app.use("/api/testcases", testCaseRoutes)
 
 
 
