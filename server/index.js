@@ -4,8 +4,9 @@ const dotenv = require("dotenv")
 const cookieParser = require("cookie-parser")
 const cors = require("cors")
 const connectDb = require("./config/connectDb")
+const createRedisConnection = require("./config/redis")
 
-dotenv.config({ path: path.join(__dirname, "..", ".env") })
+dotenv.config()
 
 const app = express()
 
@@ -33,14 +34,27 @@ app.use("/api/problems", problemRoutes)
 app.use("/api/testcases", testCaseRoutes)
 app.use("/api/registrations", registrationRoutes)
 
-
-
 const startServer = async () => {
     await connectDb()
 
-    app.listen(PORT, () => {
+    const redis = createRedisConnection()
+    await redis.connect()
+    await redis.ping()
+
+    app.locals.redis = redis
+    console.log("Redis connected")
+
+    app.listen(PORT, (error) => {
+        if (error) {
+            console.error("Server failed to start", error.code)
+            process.exit(1)
+        }
+
         console.log(`Server running on port ${PORT}`)
     })
 }
 
-startServer()
+startServer().catch((error) => {
+    console.error("Server startup failed", error.code || error.message)
+    process.exit(1)
+})
