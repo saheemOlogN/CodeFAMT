@@ -1,10 +1,10 @@
-const path = require("node:path")
 const express = require("express")
 const dotenv = require("dotenv")
 const cookieParser = require("cookie-parser")
 const cors = require("cors")
 const connectDb = require("./config/connectDb")
 const createRedisConnection = require("./config/redis")
+const { createSubmissionQueue } = require("./queues/submission.queue")
 
 dotenv.config()
 
@@ -43,6 +43,11 @@ const startServer = async () => {
 
     app.locals.redis = redis
     console.log("Redis connected")
+
+    const submissionQueue = createSubmissionQueue(redis)
+    await submissionQueue.waitUntilReady()
+    app.locals.submissionQueue = submissionQueue
+    console.log("Submission queue ready")
 
     app.listen(PORT, (error) => {
         if (error) {

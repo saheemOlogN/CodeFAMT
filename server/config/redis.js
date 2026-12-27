@@ -1,6 +1,6 @@
 const Redis = require("ioredis")
 
-const createRedisConnection = () => {
+const createRedisConnection = ({ maxRetriesPerRequest = 1 } = {}) => {
     const url = process.env.REDIS_URL
 
     if (!url) {
@@ -13,7 +13,7 @@ const createRedisConnection = () => {
 
     const redis = new Redis(url, {
         lazyConnect: true,
-        maxRetriesPerRequest: 1
+        maxRetriesPerRequest
     })
 
     redis.on("error", (error) => {
