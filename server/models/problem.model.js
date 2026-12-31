@@ -1,4 +1,29 @@
 const mongoose = require("mongoose")
+const dataTypes = require("../constants/dataTypes")
+
+const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+function requiresSignature() {
+    return this.isNew || this.functionName != null || this.parameters != null || this.returnType != null
+}
+
+const parameterSchema = new mongoose.Schema(
+    {
+        name: {
+            type: String,
+            required: true,
+            trim: true,
+            match: identifier
+        },
+
+        type: {
+            type: String,
+            required: true,
+            enum: dataTypes
+        }
+    },
+    { _id: false }
+)
 
 const problemSchema = new mongoose.Schema(
     {
@@ -17,6 +42,33 @@ const problemSchema = new mongoose.Schema(
             type: String,
             enum: ["easy", "medium", "hard"],
             required: true
+        },
+
+        functionName: {
+            type: String,
+            required: requiresSignature,
+            trim: true,
+            match: identifier
+        },
+
+        parameters: {
+            type: [parameterSchema],
+            default: undefined,
+            required: requiresSignature,
+            castNonArrays: false,
+            validate: {
+                validator: function (parameters) {
+                    const names = parameters.map(parameter => parameter?.name)
+                    return !names.includes(undefined) && new Set(names).size === names.length
+                },
+                message: "Each parameter must have a unique name"
+            }
+        },
+
+        returnType: {
+            type: String,
+            required: requiresSignature,
+            enum: dataTypes
         },
 
         inputFormat: {

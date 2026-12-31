@@ -12,6 +12,9 @@ const createProblem = async (req, res) => {
             title,
             description,
             difficulty,
+            functionName,
+            parameters,
+            returnType,
             inputFormat,
             outputFormat,
             constraints,
@@ -39,6 +42,9 @@ const createProblem = async (req, res) => {
             title,
             description,
             difficulty,
+            functionName,
+            parameters,
+            returnType,
             inputFormat,
             outputFormat,
             constraints,
@@ -287,7 +293,7 @@ const getProblemById = async (req, res) => {
 
         const problem = await Problem.findById(id)
             .select(
-                "title description difficulty inputFormat outputFormat constraints examples timeLimit memoryLimit tags"
+                "title description difficulty functionName parameters returnType inputFormat outputFormat constraints examples timeLimit memoryLimit tags"
             )
             .lean()
 
@@ -336,6 +342,9 @@ const updateProblem = async (req, res) => {
             "title",
             "description",
             "difficulty",
+            "functionName",
+            "parameters",
+            "returnType",
             "inputFormat",
             "outputFormat",
             "constraints",
