@@ -27,12 +27,14 @@ const contestRoutes = require("./routes/contest.routes")
 const problemRoutes = require("./routes/problem.routes")
 const testCaseRoutes = require("./routes/testcase.routes")
 const registrationRoutes = require("./routes/registration.routes")
+const submissionRoutes = require("./routes/submission.routes")
 
 app.use("/api/auth", authRoutes)
 app.use("/api/contest", contestRoutes)
 app.use("/api/problems", problemRoutes)
 app.use("/api/testcases", testCaseRoutes)
 app.use("/api/registrations", registrationRoutes)
+app.use("/api/submissions", submissionRoutes)
 
 const startServer = async () => {
     await connectDb()

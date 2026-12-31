@@ -152,4 +152,212 @@ const submitCode = async (req, res) => {
     }
 }
 
-module.exports = { submitCode }
+const getSubmissionById = async (req, res) => {
+    try {
+        const { id } = req.params
+
+        if (!mongoose.isObjectIdOrHexString(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid submission ID"
+            })
+        }
+
+        const filter = { _id: id }
+
+        if (req.user.role !== "admin") {
+            filter.userId = req.user._id
+        }
+
+        const submission = await Submission.findOne(filter)
+            .select("userId problemId contestId mode language +sourceCode status verdict")
+            .select("executionTime memoryUsed totalTestCases passedTestCases submittedAt completedAt")
+            .lean()
+
+        if (!submission) {
+            return res.status(404).json({
+                success: false,
+                message: "Submission not found"
+            })
+        }
+
+        return res.status(200).json({
+            success: true,
+            submission
+        })
+    } catch {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const listSubmissions = async (req, res, scope) => {
+    try {
+        const contestOnly = scope === "contest"
+        const allSubmissions = scope === "all"
+        const isAdmin = req.user.role === "admin"
+        const includeStudents = isAdmin && (contestOnly || allSubmissions)
+
+        if (allSubmissions && !isAdmin) {
+            return res.status(403).json({
+                success: false,
+                message: "Admin privileges required"
+            })
+        }
+
+        if (req.user.role !== "student" && !includeStudents) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot access this submission history"
+            })
+        }
+
+        const page = Number(req.query.page ?? 1)
+        const limit = Number(req.query.limit ?? 10)
+        const skip = (page - 1) * limit
+
+        if (
+            !Number.isSafeInteger(page) || page < 1 ||
+            !Number.isSafeInteger(limit) || limit < 1 || limit > 10 ||
+            !Number.isSafeInteger(skip)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid pagination parameters"
+            })
+        }
+
+        const filter = includeStudents ? {} : { userId: req.user._id }
+
+        if (allSubmissions) {
+            for (const field of ["userId", "contestId", "problemId"]) {
+                const value = req.query[field]
+                if (value === undefined) continue
+
+                if (!mongoose.isObjectIdOrHexString(value)) {
+                    return res.status(400).json({
+                        success: false,
+                        message: `Invalid ${field}`
+                    })
+                }
+
+                filter[field] = value
+            }
+        }
+
+        if (contestOnly) {
+            const { contestId } = req.params
+
+            if (!mongoose.isObjectIdOrHexString(contestId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid contest ID"
+                })
+            }
+
+            filter.contestId = contestId
+            filter.mode = "contest"
+        }
+
+        if (scope === "problem" || (contestOnly && req.query.problemId !== undefined)) {
+            const problemId = contestOnly ? req.query.problemId : req.params.problemId
+
+            if (!mongoose.isObjectIdOrHexString(problemId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid problem ID"
+                })
+            }
+
+            filter.problemId = problemId
+        }
+
+        for (const field of ["mode", "language", "status", "verdict"]) {
+            const value = req.query[field]
+            if (value === undefined) continue
+
+            if (
+                !Submission.schema.path(field).enumValues.includes(value) ||
+                (filter.contestId && field === "mode" && value !== "contest")
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Invalid ${field}`
+                })
+            }
+
+            filter[field] = value
+        }
+
+        if (contestOnly) {
+            const contestFilter = { _id: filter.contestId }
+            if (!includeStudents) contestFilter.isPublished = true
+
+            if (!await Contest.exists(contestFilter)) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Contest not found"
+                })
+            }
+        }
+
+        const query = Submission.find(filter)
+            .select("problemId contestId mode language status verdict submittedAt completedAt")
+            .select("executionTime memoryUsed passedTestCases totalTestCases")
+            .sort({ submittedAt: -1, _id: -1 })
+            .skip(skip)
+            .limit(limit)
+            .populate("problemId", "title difficulty")
+            .populate("contestId", "title type")
+
+        if (includeStudents) {
+            query.select("userId").populate("userId", "name")
+        }
+
+        const [submissions, totalSubmissions] = await Promise.all([
+            query.lean(),
+            Submission.countDocuments(filter)
+        ])
+
+        return res.status(200).json({
+            success: true,
+            currentPage: page,
+            totalPages: Math.ceil(totalSubmissions / limit),
+            totalSubmissions,
+            count: submissions.length,
+            submissions
+        })
+    } catch {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const getMySubmissions = (req, res) => {
+    return listSubmissions(req, res, "personal")
+}
+
+const getProblemSubmissions = (req, res) => {
+    return listSubmissions(req, res, "problem")
+}
+
+const getContestSubmissions = (req, res) => {
+    return listSubmissions(req, res, "contest")
+}
+
+const getAllSubmissions = (req, res) => {
+    return listSubmissions(req, res, "all")
+}
+
+module.exports = {
+    submitCode,
+    getSubmissionById,
+    getMySubmissions,
+    getProblemSubmissions,
+    getContestSubmissions,
+    getAllSubmissions
+}
