@@ -8,6 +8,11 @@ const testCaseSchema = new mongoose.Schema(
             required: true
         },
 
+        isStructured: {
+            type: Boolean,
+            default: false
+        },
+
         input: {
             type: String,
             default: "",

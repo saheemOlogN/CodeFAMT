@@ -3,6 +3,7 @@ const TestCase = require("../models/testcase.model")
 const Problem = require("../models/problem.model")
 const Contest = require("../models/contest.model")
 const Submission = require("../models/submission.model")
+const validateTestCase = require("../utils/validateTestCase")
 
 const sendError = (res, status, message) => {
     return res.status(status).json({ success: false, message })
@@ -20,14 +21,33 @@ const handleError = (res, error) => {
     return sendError(res, 500, "Internal server error")
 }
 
-const isValidTestCase = (testCase) => {
-    return (
-        testCase != null &&
-        typeof testCase === "object" &&
-        !Array.isArray(testCase) &&
-        (testCase.input === undefined || typeof testCase.input === "string") &&
-        typeof testCase.expectedOutput === "string"
-    )
+const prepareTestCase = (problem, testCase) => {
+    if (!problem.functionName) {
+        const { input = "", expectedOutput } = testCase ?? {}
+
+        if (typeof input !== "string" || typeof expectedOutput !== "string") {
+            return { error: "Input and expected output must be strings for legacy problems" }
+        }
+
+        return { input, expectedOutput, isStructured: false }
+    }
+
+    const error = validateTestCase(problem, testCase)
+    if (error) return { error }
+
+    return {
+        input: JSON.stringify(testCase.input),
+        expectedOutput: JSON.stringify(testCase.expectedOutput),
+        isStructured: true
+    }
+}
+
+const readTestCase = ({ isStructured, input, expectedOutput, ...metadata }) => {
+    return {
+        ...metadata,
+        input: isStructured ? JSON.parse(input) : input,
+        expectedOutput: isStructured ? JSON.parse(expectedOutput) : expectedOutput
+    }
 }
 
 const getNextOrder = async (problemId) => {
@@ -43,23 +63,20 @@ const createTestCase = async (req, res) => {
     try {
         const { problemId } = req.params
 
-        if (!isValidTestCase(req.body)) {
-            return sendError(res, 400, "Input and expected output must be strings")
-        }
-
-        const editError = await checkProblemEditability(problemId)
+        const { problem, editError } = await checkProblemEditability(problemId)
 
         if (editError) {
             return sendError(res, editError.status, editError.message)
         }
 
-        const { input = "", expectedOutput } = req.body
+        const prepared = prepareTestCase(problem, req.body)
+        if (prepared.error) return sendError(res, 400, prepared.error)
+
         const order = await getNextOrder(problemId)
 
         const testCase = await TestCase.create({
             problemId,
-            input,
-            expectedOutput,
+            ...prepared,
             order
         })
 
@@ -87,24 +104,27 @@ const bulkCreateTestCases = async (req, res) => {
             return sendError(res, 400, "Provide a non-empty array of test cases")
         }
 
-        const invalidIndex = testCases.findIndex(testCase => !isValidTestCase(testCase))
-
-        if (invalidIndex !== -1) {
-            return sendError(res, 400, `Invalid test case at position ${invalidIndex + 1}`)
-        }
-
-        const editError = await checkProblemEditability(problemId)
+        const { problem, editError } = await checkProblemEditability(problemId)
 
         if (editError) {
             return sendError(res, editError.status, editError.message)
         }
 
-        const nextOrder = await getNextOrder(problemId)
+        const preparedCases = []
 
-        const documents = testCases.map((testCase, index) => ({
+        for (const [index, testCase] of testCases.entries()) {
+            const prepared = prepareTestCase(problem, testCase)
+            if (prepared.error) {
+                return sendError(res, 400, `Test case ${index + 1}: ${prepared.error}`)
+            }
+
+            preparedCases.push(prepared)
+        }
+
+        const nextOrder = await getNextOrder(problemId)
+        const documents = preparedCases.map((prepared, index) => ({
             problemId,
-            input: testCase.input ?? "",
-            expectedOutput: testCase.expectedOutput,
+            ...prepared,
             order: nextOrder + index
         }))
 
@@ -146,14 +166,14 @@ const getTestCasesByProblem = async (req, res) => {
         const testCases = await TestCase.find({
             problemId
         })
-            .select("order input expectedOutput")
+            .select("order input expectedOutput isStructured")
             .sort({ order: 1 })
             .lean()
 
         return res.status(200).json({
             success: true,
             count: testCases.length,
-            testCases
+            testCases: testCases.map(readTestCase)
         })
 
     } catch (error) {
@@ -166,14 +186,12 @@ const getTestCasesByProblem = async (req, res) => {
 
 const checkProblemEditability = async (problemId) => {
     if (!mongoose.isObjectIdOrHexString(problemId)) {
-        return { status: 400, message: "Invalid problem ID" }
+        return { editError: { status: 400, message: "Invalid problem ID" } }
     }
 
     const [problem, publishedContest, hasSubmissions] =
         await Promise.all([
-            Problem.exists({
-                _id: problemId
-            }),
+            Problem.findById(problemId).select("functionName parameters returnType").lean(),
 
             Contest.exists({
                 "problems.problemId": problemId,
@@ -186,20 +204,19 @@ const checkProblemEditability = async (problemId) => {
         ])
 
     if (!problem) {
-        return {
-            status: 404,
-            message: "Problem not found"
-        }
+        return { editError: { status: 404, message: "Problem not found" } }
     }
 
     if (publishedContest || hasSubmissions) {
         return {
-            status: 409,
-            message: "Cannot modify a published or previously attempted problem"
+            editError: {
+                status: 409,
+                message: "Cannot modify a published or previously attempted problem"
+            }
         }
     }
 
-    return null
+    return { problem }
 }
 
 const updateTestCase = async (req, res) => {
@@ -220,32 +237,32 @@ const updateTestCase = async (req, res) => {
             if (field !== "input" && field !== "expectedOutput") {
                 return sendError(res, 400, `Cannot update field: ${field}`)
             }
-
-            if (typeof updates[field] !== "string") {
-                return sendError(res, 400, `${field} must be a string`)
-            }
         }
 
-        const editError = await checkProblemEditability(problemId)
+        const { problem, editError } = await checkProblemEditability(problemId)
 
         if (editError) {
             return sendError(res, editError.status, editError.message)
         }
 
-        const testCase = await TestCase.findOneAndUpdate(
-            { _id: testCaseId, problemId },
-            { $set: updates },
-            { returnDocument: "after", runValidators: true }
-        ).select("order")
+        const testCase = await TestCase.findOne({ _id: testCaseId, problemId })
+            .select("input expectedOutput isStructured order")
 
         if (!testCase) {
             return sendError(res, 404, "Test case not found")
         }
 
+        const current = readTestCase(testCase.toObject())
+        const prepared = prepareTestCase(problem, { ...current, ...updates })
+        if (prepared.error) return sendError(res, 400, prepared.error)
+
+        testCase.set(prepared)
+        await testCase.save()
+
         return res.status(200).json({
             success: true,
             message: "Test case updated successfully",
-            testCase
+            testCase: { _id: testCase._id, order: testCase.order }
         })
 
     } catch (error) {
@@ -261,7 +278,7 @@ const deleteTestCase = async (req, res) => {
             return sendError(res, 400, "Invalid test case ID")
         }
 
-        const editError = await checkProblemEditability(problemId)
+        const { editError } = await checkProblemEditability(problemId)
 
         if (editError) {
             return sendError(res, editError.status, editError.message)
@@ -286,7 +303,7 @@ const deleteTestCase = async (req, res) => {
 const deleteAllTestCases = async (req, res) => {
     try {
         const { problemId } = req.params
-        const editError = await checkProblemEditability(problemId)
+        const { editError } = await checkProblemEditability(problemId)
 
         if (editError) {
             return sendError(res, editError.status, editError.message)
