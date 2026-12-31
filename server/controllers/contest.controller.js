@@ -519,6 +519,75 @@ const unpublishContest = (req, res) => {
     return setContestPublished(req, res, false)
 }
 
+const changeContestProblem = async (req, res, add) => {
+    try {
+        const { id } = req.params
+        const problemId = add ? req.body?.problemId : req.params.problemId
+        const points = req.body?.points
+        const reject = (status, message) => res.status(status).json({ success: false, message })
+
+        if (!mongoose.isObjectIdOrHexString(id) || !mongoose.isObjectIdOrHexString(problemId)) {
+            return reject(400, "Valid contest and problem IDs are required")
+        }
+
+        if (add && (!Number.isFinite(points) || points < 1)) {
+            return reject(400, "Points must be a number of at least 1")
+        }
+
+        if (add && !await Problem.exists({ _id: problemId })) {
+            return reject(404, "Problem not found")
+        }
+
+        const filter = {
+            _id: id,
+            isPublished: false,
+            startTime: { $gt: new Date() },
+            "problems.problemId": add ? { $ne: problemId } : problemId
+        }
+
+        const update = add
+            ? { $push: { problems: { problemId, points } } }
+            : { $pull: { problems: { problemId } } }
+
+        const contest = await Contest.findOneAndUpdate(filter, update, {
+            returnDocument: "after",
+            runValidators: true
+        })
+
+        if (!contest) {
+            const current = await Contest.findById(id).select("isPublished startTime").lean()
+
+            if (!current) return reject(404, "Contest not found")
+
+            if (current.isPublished || current.startTime <= new Date()) {
+                return reject(409, "Only upcoming draft contests can have their problems changed")
+            }
+
+            if (add) return reject(409, "Problem already exists in this contest")
+            return reject(404, "Problem is not part of this contest")
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: add ? "Problem added to contest" : "Problem removed from contest",
+            contest
+        })
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        })
+    }
+}
+
+const addProblemToContest = (req, res) => {
+    return changeContestProblem(req, res, true)
+}
+
+const removeProblemFromContest = (req, res) => {
+    return changeContestProblem(req, res, false)
+}
+
 module.exports = {
     createContest,
     getAllContests,
@@ -526,5 +595,7 @@ module.exports = {
     updateContest,
     deleteContest,
     publishContest,
-    unpublishContest
+    unpublishContest,
+    addProblemToContest,
+    removeProblemFromContest
 }

@@ -7,7 +7,9 @@ const {
     updateContest,
     deleteContest,
     publishContest,
-    unpublishContest
+    unpublishContest,
+    addProblemToContest,
+    removeProblemFromContest
 } = require("../controllers/contest.controller")
 
 const isAuthenticated = require("../middlewares/isAuthenticated")
@@ -30,5 +32,9 @@ router.delete("/:id", isAdmin, deleteContest)
 router.patch("/:id/publish", isAdmin, publishContest)
 
 router.patch("/:id/unpublish", isAdmin, unpublishContest)
+
+router.post("/:id/problems", isAdmin, addProblemToContest)
+
+router.delete("/:id/problems/:problemId", isAdmin, removeProblemFromContest)
 
 module.exports = router
