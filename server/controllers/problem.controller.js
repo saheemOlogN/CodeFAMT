@@ -4,6 +4,8 @@ const Contest = require("../models/contest.model")
 const Registration = require("../models/registration.model")
 const Submission = require("../models/submission.model")
 const TestCase = require("../models/testcase.model")
+const languageTypes = require("../constants/languageTypes")
+const generateStarterCode = require("../generators/starterCode.generator")
 
 
 const createProblem = async (req, res) => {
@@ -206,10 +208,10 @@ const getPracticeProblems = (req, res) => {
     return listProblems(req, res, true)
 }
 
-const getProblemById = async (req, res) => {
+const getProblem = async (req, res, starterOnly) => {
     try {
         const { id } = req.params
-        const { contestId } = req.query
+        const { contestId, language } = req.query
         const { role, department, year } = req.user
 
         if (!mongoose.isObjectIdOrHexString(id)) {
@@ -226,6 +228,13 @@ const getProblemById = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 message: "Invalid contest ID"
+            })
+        }
+
+        if (starterOnly && (typeof language !== "string" || !Object.hasOwn(languageTypes, language))) {
+            return res.status(400).json({
+                success: false,
+                message: "Provide a supported language: c, cpp, java or python"
             })
         }
 
@@ -291,16 +300,35 @@ const getProblemById = async (req, res) => {
             }
         }
 
-        const problem = await Problem.findById(id)
-            .select(
-                "title description difficulty functionName parameters returnType inputFormat outputFormat constraints examples timeLimit memoryLimit tags"
-            )
-            .lean()
+        const fields = starterOnly
+            ? "functionName parameters returnType"
+            : "title description difficulty functionName parameters returnType inputFormat outputFormat constraints examples timeLimit memoryLimit tags"
+
+        const problem = await Problem.findById(id).select(fields).lean()
 
         if (!problem) {
             return res.status(404).json({
                 success: false,
                 message: "Problem not found"
+            })
+        }
+
+        if (starterOnly) {
+            let starterCode
+
+            try {
+                starterCode = generateStarterCode(problem, language)
+            } catch {
+                return res.status(422).json({
+                    success: false,
+                    message: "This problem needs a valid function signature for the selected language"
+                })
+            }
+
+            return res.status(200).json({
+                success: true,
+                language,
+                starterCode
             })
         }
 
@@ -317,6 +345,14 @@ const getProblemById = async (req, res) => {
     }
 }
 
+
+const getProblemById = (req, res) => {
+    return getProblem(req, res, false)
+}
+
+const getStarterCode = (req, res) => {
+    return getProblem(req, res, true)
+}
 
 const updateProblem = async (req, res) => {
     try {
@@ -515,6 +551,7 @@ module.exports = {
     createProblem,
     getAllProblems,
     getProblemById,
+    getStarterCode,
     updateProblem,
     deleteProblem,
     getPracticeProblems

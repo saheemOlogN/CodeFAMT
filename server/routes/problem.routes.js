@@ -4,6 +4,7 @@ const {
     createProblem,
     getAllProblems,
     getProblemById,
+    getStarterCode,
     updateProblem,
     deleteProblem,
     getPracticeProblems
@@ -19,6 +20,8 @@ router.use(isAuthenticated)
 router.get("/", isAdmin, getAllProblems)
 
 router.get("/practice", getPracticeProblems)
+
+router.get("/:id/starter-code", getStarterCode)
 
 router.get("/:id", getProblemById)
 
