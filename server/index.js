@@ -5,6 +5,7 @@ const cors = require("cors")
 const connectDb = require("./config/connectDb")
 const createRedisConnection = require("./config/redis")
 const { createSubmissionQueue } = require("./queues/submission.queue")
+const { createRunQueue } = require("./queues/run.queue")
 
 dotenv.config()
 
@@ -28,6 +29,7 @@ const problemRoutes = require("./routes/problem.routes")
 const testCaseRoutes = require("./routes/testcase.routes")
 const registrationRoutes = require("./routes/registration.routes")
 const submissionRoutes = require("./routes/submission.routes")
+const runRoutes = require("./routes/run.routes")
 
 app.use("/api/auth", authRoutes)
 app.use("/api/contest", contestRoutes)
@@ -35,6 +37,7 @@ app.use("/api/problems", problemRoutes)
 app.use("/api/testcases", testCaseRoutes)
 app.use("/api/registrations", registrationRoutes)
 app.use("/api/submissions", submissionRoutes)
+app.use("/api/runs", runRoutes)
 
 const startServer = async () => {
     await connectDb()
@@ -50,6 +53,11 @@ const startServer = async () => {
     await submissionQueue.waitUntilReady()
     app.locals.submissionQueue = submissionQueue
     console.log("Submission queue ready")
+
+    const runQueue = createRunQueue(redis)
+    await runQueue.waitUntilReady()
+    app.locals.runQueue = runQueue
+    console.log("Run queue ready")
 
     app.listen(PORT, (error) => {
         if (error) {

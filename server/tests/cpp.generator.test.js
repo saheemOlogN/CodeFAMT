@@ -5,23 +5,24 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const generateStarterCode = require("../generators/starterCode.generator")
+const generateDriverCode = require("../generators/driverCode.generator")
 const { generateCppDriver, formatCppInput } = require("../generators/languages/cpp/cpp.generator")
 
 const runExample = (problem, body, input, expected) => {
     const starter = generateStarterCode(problem, "cpp")
     const solution = starter.replace("{\n\n", `{\n        ${body}\n`)
-    const program = generateCppDriver(problem, solution)
+    const driver = generateDriverCode(problem, "cpp", solution)
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "codefamt-cpp-"))
     const executable = path.join(directory, process.platform === "win32" ? "demo.exe" : "demo")
 
     try {
         execFileSync("g++", ["-std=c++14", "-x", "c++", "-", "-o", executable], {
-            input: program,
+            input: driver.sourceCode,
             timeout: 60000
         })
 
         const output = execFileSync(executable, {
-            input: formatCppInput(problem, input),
+            input: driver.formatInput(input),
             encoding: "utf8",
             timeout: 5000
         })

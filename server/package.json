@@ -16,7 +16,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js"
+    "dev": "nodemon index.js",
+    "worker:run": "node workers/run.worker.js"
   },
   "dependencies": {
     "bullmq": "^6.9.3",

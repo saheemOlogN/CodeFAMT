@@ -5,23 +5,24 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const generateStarterCode = require("../generators/starterCode.generator")
+const generateDriverCode = require("../generators/driverCode.generator")
 const { generateCDriver, formatCInput } = require("../generators/languages/c/c.generator")
 
 const runExample = (problem, body, input) => {
     const starter = generateStarterCode(problem, "c")
     const solution = starter.replace("{\n\n", `{\n    ${body}\n`)
-    const program = generateCDriver(problem, solution)
+    const driver = generateDriverCode(problem, "c", solution)
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "codefamt-c-"))
     const executable = path.join(directory, process.platform === "win32" ? "demo.exe" : "demo")
 
     try {
         execFileSync("gcc", ["-std=c11", "-x", "c", "-", "-lm", "-o", executable], {
-            input: program,
+            input: driver.sourceCode,
             timeout: 60000
         })
 
         const output = execFileSync(executable, {
-            input: formatCInput(problem, input),
+            input: driver.formatInput(input),
             encoding: "utf8",
             timeout: 5000
         })

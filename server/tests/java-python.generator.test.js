@@ -5,6 +5,7 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const generateStarterCode = require("../generators/starterCode.generator")
+const generateDriverCode = require("../generators/driverCode.generator")
 const { generateJavaDriver, formatJavaInput } = require("../generators/languages/java/java.generator")
 const { generatePythonDriver, formatPythonInput } = require("../generators/languages/python/python.generator")
 
@@ -50,7 +51,8 @@ for (const [language, generate, format, execute] of [
         const solution = language === "java"
             ? starter.replace("{\n\n", `{\n        return ${expression};\n`)
             : starter.replace("        pass", `        return ${expression}`)
-        const output = execute(generate(problem, solution), format(problem, input))
+        const driver = generateDriverCode(problem, language, solution)
+        const output = execute(driver.sourceCode, driver.formatInput(input))
         return JSON.parse(output)
     }
 
